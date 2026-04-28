@@ -1,0 +1,2491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>CertForge — Bulk Certificate Generator</title>
+<meta name="description" content="Bulk certificate generator that runs entirely in your browser. Crafted by Aayush Singh.">
+<meta name="theme-color" content="#1d2945">
+<meta name="application-name" content="CertForge">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CertForge">
+<link rel="manifest" id="appManifest">
+<link rel="icon" id="favIcon" type="image/svg+xml">
+<link rel="apple-touch-icon" id="appleIcon">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,500&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #fbf8f3;
+    --bg-elev: #ffffff;
+    --ink: #161a23;
+    --ink-soft: #4a5060;
+    --ink-mute: #8b8f9b;
+    --line: #e6e1d6;
+    --line-soft: #f0ece2;
+    --accent: #1d2945;
+    --accent-2: #3a4a7a;
+    --gold: #c89b3c;
+    --gold-soft: #f4e3b6;
+    --highlight: #fff39c;
+    --danger: #c0392b;
+    --success: #27795a;
+    --radius: 14px;
+    --radius-sm: 8px;
+    --shadow-sm: 0 1px 2px rgba(22,26,35,.05), 0 1px 1px rgba(22,26,35,.04);
+    --shadow-md: 0 4px 14px rgba(22,26,35,.06), 0 2px 4px rgba(22,26,35,.04);
+    --shadow-lg: 0 24px 48px rgba(22,26,35,.10), 0 8px 16px rgba(22,26,35,.06);
+    --display: 'Fraunces', Georgia, serif;
+    --sans: 'Manrope', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--sans);
+    color: var(--ink);
+    background: var(--bg);
+    background-image:
+      radial-gradient(1200px 600px at 90% -10%, rgba(200,155,60,.08), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, rgba(29,41,69,.06), transparent 60%);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.5;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* Install App pill — appears in top-right when installable */
+  .install-pill {
+    position: fixed;
+    top: calc(16px + env(safe-area-inset-top));
+    right: 16px;
+    z-index: 100;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    background: var(--accent);
+    color: #fff;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: var(--shadow-md);
+    cursor: pointer;
+    transition: all .2s cubic-bezier(.2,.7,.2,1);
+    border: 1.5px solid var(--accent);
+  }
+  .install-pill:hover {
+    background: #131c33;
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-lg);
+  }
+  .install-pill.show { display: inline-flex; animation: pillIn .4s cubic-bezier(.2,.7,.2,1); }
+  .install-pill svg { width: 14px; height: 14px; }
+  @keyframes pillIn {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* iOS install hint sheet — shown on iOS Safari since it has no install API */
+  .ios-hint {
+    position: fixed;
+    bottom: 16px; left: 16px; right: 16px;
+    background: var(--accent);
+    color: #fff;
+    padding: 14px 16px;
+    border-radius: 12px;
+    box-shadow: var(--shadow-lg);
+    z-index: 1001;
+    display: none;
+    font-size: 13px;
+    line-height: 1.5;
+    max-width: 480px;
+    margin: 0 auto;
+  }
+  .ios-hint.show { display: block; animation: pillIn .35s cubic-bezier(.2,.7,.2,1); }
+  .ios-hint b { color: var(--gold-soft); font-weight: 700; }
+  .ios-hint .close-x {
+    position: absolute;
+    top: 8px; right: 10px;
+    color: rgba(255,255,255,.7);
+    font-size: 18px;
+    line-height: 1;
+    padding: 4px 6px;
+    cursor: pointer;
+  }
+  .ios-hint .close-x:hover { color: #fff; }
+  .ios-hint .arrow {
+    display: inline-block;
+    margin: 0 3px;
+    transform: translateY(2px);
+  }
+  button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+  input, select, textarea { font-family: inherit; }
+  ::selection { background: var(--gold-soft); color: var(--ink); }
+
+  header.site { padding: 32px 24px 8px; text-align: center; position: relative; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .brand-mark {
+    width: 38px; height: 38px;
+    border-radius: 9px;
+    background: var(--accent);
+    color: var(--gold-soft);
+    display: grid; place-items: center;
+    font-family: var(--display);
+    font-weight: 800;
+    font-size: 22px;
+    letter-spacing: -.5px;
+    box-shadow: var(--shadow-md);
+    position: relative;
+    overflow: hidden;
+  }
+  .brand-mark::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(135deg, transparent 50%, rgba(244,227,182,.18) 50%);
+  }
+  .brand h1 {
+    font-family: var(--display);
+    font-weight: 800;
+    font-size: 32px;
+    letter-spacing: -1.2px;
+    margin: 0;
+    color: var(--ink);
+  }
+  .brand h1 em {
+    font-style: italic;
+    font-weight: 500;
+    color: var(--gold);
+  }
+
+  /* Highlighted tagline */
+  .tagline-wrap { display: flex; justify-content: center; margin: 6px auto 28px; }
+  .tagline {
+    position: relative;
+    display: inline-block;
+    padding: 8px 18px;
+    font-size: 14.5px;
+    font-weight: 500;
+    color: var(--ink);
+    letter-spacing: .1px;
+    z-index: 1;
+  }
+  .tagline::before {
+    content: '';
+    position: absolute;
+    inset: 4px -2px 6px -2px;
+    background: linear-gradient(120deg,
+      rgba(255,243,156,0) 0%,
+      rgba(255,243,156,.95) 12%,
+      rgba(244,227,182,.85) 50%,
+      rgba(255,243,156,.95) 88%,
+      rgba(255,243,156,0) 100%);
+    transform: skewX(-8deg);
+    border-radius: 4px;
+    z-index: -1;
+    animation: highlightSweep 3.8s ease-in-out infinite;
+  }
+  .tagline strong {
+    font-weight: 700;
+    background: linear-gradient(90deg, var(--accent) 0%, var(--gold) 60%, var(--accent) 100%);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: shimmer 4.5s linear infinite;
+  }
+  .tagline .dot { color: var(--gold); margin: 0 8px; font-weight: 700; }
+  .tagline .author {
+    font-family: var(--display);
+    font-style: italic;
+    font-weight: 600;
+    color: var(--accent);
+    border-bottom: 1.5px solid var(--gold);
+    padding-bottom: 1px;
+  }
+  @keyframes highlightSweep {
+    0%, 100% { opacity: .85; transform: skewX(-8deg) scaleX(1); }
+    50% { opacity: 1; transform: skewX(-8deg) scaleX(1.02); }
+  }
+  @keyframes shimmer { to { background-position: 200% center; } }
+
+  /* Stepper */
+  .stepper {
+    display: flex; justify-content: center; gap: 4px;
+    max-width: 820px; margin: 0 auto 28px;
+    padding: 0 16px;
+  }
+  .step-item {
+    display: flex; align-items: center; gap: 10px;
+    flex: 1; max-width: 200px;
+    position: relative;
+  }
+  .step-item .circle {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: var(--bg-elev);
+    border: 1.5px solid var(--line);
+    display: grid; place-items: center;
+    color: var(--ink-mute);
+    font-weight: 600; font-size: 14px;
+    transition: all .35s cubic-bezier(.2,.7,.2,1);
+    flex-shrink: 0;
+  }
+  .step-item .label {
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: .3px;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+    transition: color .3s;
+    white-space: nowrap;
+  }
+  .step-item .label small {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--ink-mute);
+    text-transform: none;
+    letter-spacing: .2px;
+    margin-top: 1px;
+    opacity: .8;
+  }
+  .step-item.active .circle {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    box-shadow: 0 0 0 5px rgba(29,41,69,.08);
+  }
+  .step-item.active .label, .step-item.active .label small { color: var(--ink); }
+  .step-item.done .circle { background: var(--gold); border-color: var(--gold); color: #fff; }
+  .step-item.done .label { color: var(--ink-soft); }
+  .step-item:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    left: 46px; right: -4px;
+    top: 18px; height: 1.5px;
+    background: var(--line);
+  }
+  .step-item.done:not(:last-child)::after { background: var(--gold); }
+  .step-item .circle svg { width: 16px; height: 16px; }
+
+  main { max-width: 1180px; margin: 0 auto; padding: 0 16px 60px; }
+  .card {
+    background: var(--bg-elev);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+  }
+  .card-pad { padding: 36px 40px; }
+  .panel-title {
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: 28px;
+    letter-spacing: -.5px;
+    text-align: center;
+    margin: 0 0 4px;
+  }
+  .panel-sub {
+    text-align: center;
+    color: var(--ink-mute);
+    font-size: 14px;
+    margin: 0 0 28px;
+  }
+
+  /* Step 1 */
+  .dropzone {
+    border: 2px dashed var(--line);
+    border-radius: var(--radius);
+    padding: 56px 24px;
+    text-align: center;
+    background: var(--bg);
+    transition: all .25s;
+    cursor: pointer;
+    position: relative;
+    display: block;
+  }
+  .dropzone:hover, .dropzone.dragover {
+    border-color: var(--gold);
+    background: #fffaee;
+    transform: translateY(-1px);
+  }
+  .dropzone .upload-icon {
+    width: 56px; height: 56px;
+    border-radius: 50%;
+    background: var(--bg-elev);
+    border: 1.5px solid var(--line);
+    margin: 0 auto 16px;
+    display: grid; place-items: center;
+    color: var(--accent);
+    transition: all .25s;
+  }
+  .dropzone:hover .upload-icon {
+    border-color: var(--gold);
+    color: var(--gold);
+    transform: translateY(-2px);
+  }
+  .dropzone h3 {
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: 18px;
+    margin: 0 0 4px;
+  }
+  .dropzone p { color: var(--ink-mute); font-size: 13.5px; margin: 0; }
+  .dropzone input { display: none; }
+  .preview-wrap { margin-top: 20px; text-align: center; }
+  .preview-wrap img {
+    max-width: 100%;
+    max-height: 320px;
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-md);
+    border: 1px solid var(--line);
+  }
+  .preview-meta {
+    margin-top: 12px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-mute);
+  }
+
+  /* Step 2 */
+  .design-layout {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 24px;
+    align-items: flex-start;
+  }
+  .canvas-wrap {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 16px;
+    overflow: auto;
+    max-height: 70vh;
+    position: relative;
+  }
+  .canvas-stage {
+    position: relative;
+    display: inline-block;
+    user-select: none;
+    cursor: crosshair;
+    line-height: 0;
+  }
+  .canvas-stage img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    pointer-events: none;
+  }
+  .field-box {
+    position: absolute;
+    border: 1.5px solid var(--accent);
+    background: rgba(29,41,69,.08);
+    cursor: move;
+    box-sizing: border-box;
+    transition: border-color .15s, background .15s;
+    overflow: hidden;
+  }
+  .field-box:hover { background: rgba(29,41,69,.14); }
+  .field-box.selected {
+    border-color: var(--gold);
+    background: rgba(200,155,60,.14);
+    box-shadow: 0 0 0 2px rgba(200,155,60,.25);
+  }
+  .field-box .label {
+    position: absolute;
+    top: -22px; left: -1px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 4px 4px 0 0;
+    white-space: nowrap;
+    letter-spacing: .3px;
+  }
+  .field-box.selected .label { background: var(--gold); }
+  .field-box .resize-handle {
+    position: absolute;
+    width: 10px; height: 10px;
+    background: #fff;
+    border: 1.5px solid var(--accent);
+    border-radius: 2px;
+    bottom: -5px; right: -5px;
+    cursor: nwse-resize;
+  }
+  .field-box.selected .resize-handle { border-color: var(--gold); }
+  .field-box .preview-text {
+    width: 100%; height: 100%;
+    display: flex;
+    overflow: hidden;
+    pointer-events: none;
+    padding: 0 2px;
+  }
+
+  /* Properties Panel */
+  .props {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 18px;
+    position: sticky;
+    top: 16px;
+  }
+  .props h4 {
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: 16px;
+    margin: 0 0 4px;
+  }
+  .props .sub { font-size: 12px; color: var(--ink-mute); margin: 0 0 16px; }
+  .props-empty {
+    text-align: center;
+    padding: 30px 12px;
+    color: var(--ink-mute);
+    font-size: 13px;
+  }
+  .props-empty .icon { font-size: 28px; opacity: .4; margin-bottom: 6px; }
+
+  .prop-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+  .prop-row > label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    letter-spacing: .4px;
+    text-transform: uppercase;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .value-display {
+    font-family: var(--mono);
+    font-weight: 500;
+    font-size: 11.5px;
+    color: var(--accent);
+    background: var(--bg-elev);
+    padding: 2px 7px;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+    text-transform: none;
+    letter-spacing: 0;
+    min-width: 36px;
+    text-align: center;
+  }
+  .prop-row input[type="text"],
+  .prop-row input[type="number"],
+  .prop-row select {
+    width: 100%;
+    padding: 9px 11px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink);
+    background: var(--bg-elev);
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius-sm);
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+    box-sizing: border-box;
+    min-height: 38px;
+    -moz-appearance: textfield;
+  }
+  .prop-row input[type="number"]::-webkit-outer-spin-button,
+  .prop-row input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none; margin: 0;
+  }
+  .prop-row input:focus,
+  .prop-row select:focus {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 3px rgba(200,155,60,.15);
+  }
+  .prop-row select {
+    appearance: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><path fill='none' stroke='%234a5060' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='M3 4.5l3 3 3-3'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 11px center;
+    padding-right: 32px;
+  }
+
+  /* Font size control */
+  .size-control {
+    display: grid;
+    grid-template-columns: 1fr 64px;
+    gap: 8px;
+    align-items: center;
+  }
+  .size-control input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    background: var(--line-soft);
+    border-radius: 3px;
+    outline: none;
+  }
+  .size-control input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    border: 2px solid #fff;
+    box-shadow: var(--shadow-sm);
+  }
+  .size-control input[type="range"]::-moz-range-thumb {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    border: 2px solid #fff;
+  }
+  .size-control input[type="number"] {
+    text-align: center;
+    padding: 8px 4px;
+    font-family: var(--mono);
+  }
+
+  .color-row { display: flex; align-items: center; gap: 10px; }
+  .color-row input[type="color"] {
+    width: 44px; height: 38px;
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elev);
+    cursor: pointer;
+    padding: 3px;
+  }
+  .color-row input[type="text"] { flex: 1; font-family: var(--mono); text-transform: uppercase; }
+
+  .style-toggles, .align-toggles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .style-toggles button, .align-toggles button {
+    padding: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elev);
+    color: var(--ink-soft);
+    transition: all .15s;
+    display: grid; place-items: center;
+  }
+  .style-toggles button:hover, .align-toggles button:hover {
+    border-color: var(--gold);
+    color: var(--ink);
+  }
+  .style-toggles button.active, .align-toggles button.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .pos-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink-mute);
+    background: var(--bg-elev);
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line);
+  }
+
+  .field-list { margin-top: 18px; padding-top: 16px; border-top: 1px dashed var(--line); }
+  .field-list h5 {
+    font-size: 11px; font-weight: 700;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+    letter-spacing: .8px;
+    margin: 0 0 10px;
+  }
+  .field-chip {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 11px; margin-bottom: 5px;
+    background: var(--bg-elev);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 13px;
+    transition: all .15s;
+  }
+  .field-chip:hover { border-color: var(--gold); }
+  .field-chip.selected {
+    border-color: var(--gold);
+    background: #fffaee;
+    box-shadow: 0 0 0 2px rgba(200,155,60,.15);
+  }
+  .field-chip .name {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--accent);
+  }
+  .field-chip .delete {
+    color: var(--ink-mute);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 14px;
+    line-height: 1;
+  }
+  .field-chip .delete:hover { color: var(--danger); background: rgba(192,57,43,.08); }
+
+  .design-help {
+    margin-top: 14px;
+    padding: 10px 12px;
+    background: var(--gold-soft);
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    color: var(--ink-soft);
+    line-height: 1.5;
+  }
+  .design-help b { color: var(--ink); font-weight: 700; }
+  .design-help code {
+    font-family: var(--mono);
+    font-size: 11px;
+    background: var(--bg-elev);
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: var(--accent);
+  }
+
+  /* Step 3 */
+  .data-layout { max-width: 760px; margin: 0 auto; }
+  .csv-info {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+    margin-bottom: 18px;
+  }
+  .csv-info p { margin: 0; font-size: 13px; color: var(--ink-soft); }
+  .csv-info code {
+    font-family: var(--mono);
+    background: var(--bg-elev);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    color: var(--accent);
+    border: 1px solid var(--line-soft);
+  }
+  .data-table-wrap {
+    margin-top: 18px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    overflow: auto;
+    max-height: 360px;
+  }
+  table.data { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.data th {
+    background: var(--bg);
+    padding: 10px 14px;
+    text-align: left;
+    font-weight: 600;
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    color: var(--ink-soft);
+    border-bottom: 1px solid var(--line);
+    position: sticky; top: 0;
+  }
+  table.data td { padding: 10px 14px; border-bottom: 1px solid var(--line-soft); color: var(--ink); }
+  table.data tr:last-child td { border-bottom: none; }
+  table.data tr:hover td { background: var(--bg); }
+
+  .mapping-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-top: 18px;
+  }
+  .mapping-row {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .mapping-row .field-name {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .mapping-row .status { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; }
+  .mapping-row .status.match { background: rgba(39,121,90,.12); color: var(--success); }
+  .mapping-row .status.miss { background: rgba(192,57,43,.12); color: var(--danger); }
+
+  .filename-config {
+    margin-top: 18px;
+    padding: 14px 16px;
+    background: #fffaee;
+    border: 1px solid var(--gold-soft);
+    border-radius: var(--radius-sm);
+  }
+  .filename-config label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    letter-spacing: .4px;
+    text-transform: uppercase;
+    display: block;
+    margin-bottom: 6px;
+  }
+  .filename-config select {
+    width: 100%;
+    padding: 9px 11px;
+    font-size: 13.5px;
+    border: 1.5px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elev);
+    color: var(--ink);
+    outline: none;
+  }
+  .filename-config select:focus { border-color: var(--gold); }
+
+  /* Step 4 */
+  .generate-layout { text-align: center; max-width: 600px; margin: 0 auto; }
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin: 24px 0;
+  }
+  .summary-card {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 18px 12px;
+    text-align: center;
+  }
+  .summary-card .num {
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: 32px;
+    color: var(--accent);
+    letter-spacing: -1px;
+  }
+  .summary-card .lbl {
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--ink-mute);
+    font-weight: 600;
+    letter-spacing: .5px;
+    margin-top: 2px;
+  }
+  .progress-wrap {
+    margin: 22px 0;
+    background: var(--bg);
+    border-radius: 999px;
+    height: 12px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--gold));
+    width: 0%;
+    transition: width .3s;
+    border-radius: 999px;
+  }
+  .progress-text {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-top: 8px;
+  }
+
+  .nav-bar {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 32px;
+    padding-top: 22px;
+    border-top: 1px solid var(--line-soft);
+  }
+  .btn {
+    padding: 12px 24px;
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: var(--radius-sm);
+    border: 1.5px solid var(--line);
+    background: var(--bg-elev);
+    color: var(--ink);
+    transition: all .2s cubic-bezier(.2,.7,.2,1);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    letter-spacing: .2px;
+  }
+  .btn:hover:not(:disabled) {
+    border-color: var(--ink-soft);
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-sm);
+  }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-primary:hover:not(:disabled) {
+    background: #131c33;
+    border-color: #131c33;
+    box-shadow: var(--shadow-md);
+  }
+  .btn-gold { background: var(--gold); border-color: var(--gold); color: #fff; }
+  .btn-gold:hover:not(:disabled) {
+    background: #b58832;
+    border-color: #b58832;
+    box-shadow: var(--shadow-md);
+  }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-ghost { border-color: transparent; background: transparent; color: var(--ink-soft); }
+  .btn-ghost:hover:not(:disabled) { background: var(--bg); color: var(--ink); }
+
+  .toast {
+    position: fixed;
+    bottom: 24px; left: 50%;
+    transform: translateX(-50%) translateY(100px);
+    background: var(--ink);
+    color: #fff;
+    padding: 12px 20px;
+    border-radius: 999px;
+    font-size: 13.5px;
+    font-weight: 500;
+    box-shadow: var(--shadow-lg);
+    opacity: 0;
+    transition: all .3s cubic-bezier(.2,.7,.2,1);
+    z-index: 1000;
+    max-width: 90%;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+  .toast.error { background: var(--danger); }
+  .toast.success { background: var(--success); }
+
+  footer.site {
+    text-align: center;
+    padding: 30px 16px 40px;
+    font-size: 12.5px;
+    color: var(--ink-mute);
+  }
+  footer.site .heart { color: var(--danger); margin: 0 4px; }
+  footer.site a {
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 600;
+    border-bottom: 1px solid var(--gold);
+  }
+
+  .step-panel { animation: panelIn .35s cubic-bezier(.2,.7,.2,1); }
+  @keyframes panelIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ============== Mobile-only horizontal toolbar (Step 2) ============== */
+  /* Hidden by default — only renders on phones via the @media block below.
+     Desktop and laptop continue to use the right-side .props panel exactly as before. */
+  .mobile-toolbar {
+    display: none;
+    position: sticky;
+    top: 6px;
+    z-index: 20;
+    background: var(--bg-elev);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-sm);
+    padding: 10px 12px;
+    margin-bottom: 14px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+    gap: 14px;
+    align-items: stretch;
+  }
+  .mobile-toolbar::-webkit-scrollbar { height: 6px; }
+  .mobile-toolbar::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+  .mt-section {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 4px;
+    flex-shrink: 0;
+    align-items: flex-start;
+    justify-content: flex-end;
+  }
+  .mt-label {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--ink-mute);
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    line-height: 1;
+  }
+  .mt-label .value-display {
+    font-size: 9.5px;
+    padding: 1px 5px;
+    margin-left: 4px;
+    min-width: 0;
+  }
+  .mt-divider {
+    width: 1px;
+    background: var(--line);
+    flex-shrink: 0;
+    margin: 6px 0;
+  }
+  .mt-chips {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+  }
+  .mt-chip {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 6px 9px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--accent);
+    cursor: pointer;
+    white-space: nowrap;
+    font-weight: 500;
+    transition: all .15s;
+  }
+  .mt-chip.selected {
+    border-color: var(--gold);
+    background: #fffaee;
+    box-shadow: 0 0 0 2px rgba(200,155,60,.15);
+  }
+  .mt-hint {
+    font-size: 11.5px;
+    color: var(--ink-mute);
+    font-style: italic;
+    padding: 6px 4px;
+  }
+  .mt-input {
+    width: 110px;
+    padding: 6px 9px;
+    font-size: 12.5px;
+    border: 1.5px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--ink);
+    outline: none;
+    box-sizing: border-box;
+  }
+  .mt-input:focus { border-color: var(--gold); }
+  .mt-select {
+    width: 100px;
+    padding: 6px 22px 6px 9px;
+    font-size: 12.5px;
+    border: 1.5px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--ink);
+    outline: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 12 12'><path fill='none' stroke='%234a5060' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='M3 4.5l3 3 3-3'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 7px center;
+  }
+  .mt-size-control {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 140px;
+  }
+  .mt-size-control input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    height: 5px;
+    background: var(--line-soft);
+    border-radius: 3px;
+    outline: none;
+    margin: 0;
+  }
+  .mt-size-control input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #fff;
+    box-shadow: var(--shadow-sm);
+  }
+  .mt-size-control input[type="range"]::-moz-range-thumb {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #fff;
+  }
+  .mt-size-control input[type="number"] {
+    width: 46px;
+    padding: 5px 2px;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    border: 1.5px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    outline: none;
+    -moz-appearance: textfield;
+  }
+  .mt-size-control input[type="number"]::-webkit-outer-spin-button,
+  .mt-size-control input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none; margin: 0;
+  }
+  .mt-color-row { display: inline-flex; align-items: center; gap: 5px; }
+  .mt-color-row input[type="color"] {
+    width: 34px; height: 30px;
+    border: 1.5px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    cursor: pointer;
+    padding: 2px;
+  }
+  .mt-toggles { display: inline-flex; gap: 3px; }
+  .mt-toggle {
+    width: 30px; height: 30px;
+    border: 1.5px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--ink-soft);
+    display: grid; place-items: center;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all .15s;
+    padding: 0;
+  }
+  .mt-toggle.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .mt-toggle svg { width: 12px; height: 12px; }
+  .mt-delete-btn {
+    background: rgba(192,57,43,.08);
+    color: var(--danger);
+    border: 1.5px solid rgba(192,57,43,.25);
+    padding: 7px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    height: 30px;
+  }
+  .mt-delete-btn:hover { background: rgba(192,57,43,.14); }
+
+  /* Touch-only canvas behavior — prevent page scroll while drawing */
+  .canvas-stage { touch-action: none; }
+
+  @media (max-width: 900px) {
+    .design-layout { grid-template-columns: 1fr; }
+    .props { position: static; }
+    .mapping-grid { grid-template-columns: 1fr; }
+    .card-pad { padding: 24px 20px; }
+    .stepper { gap: 0; }
+    .step-item .label { display: none; }
+    .step-item:not(:last-child)::after { left: 40px; right: -10px; }
+
+    /* === Phone-only swap: hide right-side props panel, show horizontal toolbar === */
+    .design-layout > .props { display: none; }
+    .mobile-toolbar { display: flex; }
+
+    /* Larger resize handles for finger-friendly grabbing */
+    .field-box .resize-handle {
+      width: 18px; height: 18px;
+      bottom: -9px; right: -9px;
+      border-width: 2px;
+    }
+  }
+  @media (max-width: 560px) {
+    .summary-grid { grid-template-columns: 1fr; }
+    .brand h1 { font-size: 26px; }
+    .panel-title { font-size: 22px; }
+    .tagline { font-size: 12.5px; padding: 6px 14px; }
+  }
+</style>
+</head>
+<body>
+
+<button class="install-pill" id="installPill" type="button" aria-label="Install CertForge">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+  </svg>
+  <span>Install App</span>
+</button>
+
+<div class="ios-hint" id="iosHint" role="dialog" aria-label="Install instructions for iOS">
+  <span class="close-x" id="iosHintClose" aria-label="Dismiss">×</span>
+  <b>Install CertForge</b><br>
+  Tap the <b>Share</b>
+  <svg class="arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8M16 6l-4-4-4 4M12 2v13"/></svg>
+  button below, then choose <b>"Add to Home Screen"</b> to install.
+</div>
+
+<header class="site">
+  <div class="brand">
+    <div class="brand-mark">C</div>
+    <h1>Cert<em>Forge</em></h1>
+  </div>
+  <div class="tagline-wrap">
+    <div class="tagline">
+      <strong>CertForge</strong>
+      <span class="dot">·</span>
+      Bulk certificate generator that runs entirely in your browser
+      <span class="dot">·</span>
+      crafted by <span class="author">Aayush Singh</span>
+    </div>
+  </div>
+</header>
+
+<div class="stepper">
+  <div class="step-item active" data-step="1">
+    <div class="circle">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 11V3M8 3l-3 3M8 3l3 3M3 11v1a1 1 0 001 1h8a1 1 0 001-1v-1"/>
+      </svg>
+    </div>
+    <div class="label">Upload<small>Choose Template</small></div>
+  </div>
+  <div class="step-item" data-step="2">
+    <div class="circle">2</div>
+    <div class="label">Design<small>Select Areas</small></div>
+  </div>
+  <div class="step-item" data-step="3">
+    <div class="circle">3</div>
+    <div class="label">Data<small>Enter Details</small></div>
+  </div>
+  <div class="step-item" data-step="4">
+    <div class="circle">4</div>
+    <div class="label">Generate<small>Create PDFs</small></div>
+  </div>
+</div>
+
+<main>
+  <div class="card">
+    <section id="step-1" class="step-panel card-pad">
+      <h2 class="panel-title">Upload Certificate Template</h2>
+      <p class="panel-sub">Supported formats: PNG, JPG, WEBP</p>
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp">
+        <div class="upload-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
+          </svg>
+        </div>
+        <h3>Drag &amp; drop your file here</h3>
+        <p>or click to browse</p>
+      </label>
+      <div class="preview-wrap" id="previewWrap" hidden>
+        <img id="previewImg" alt="Template preview">
+        <div class="preview-meta" id="previewMeta"></div>
+      </div>
+      <div class="nav-bar">
+        <button class="btn btn-ghost" id="resetBtn">Reset</button>
+        <button class="btn btn-primary" id="next1" disabled>Continue to Design →</button>
+      </div>
+    </section>
+
+    <section id="step-2" class="step-panel card-pad" hidden>
+      <h2 class="panel-title">Design the Layout</h2>
+      <p class="panel-sub">Click, tap or drag on the certificate to define each text field</p>
+      <div class="mobile-toolbar" id="mobileToolbar"></div>
+      <div class="design-layout">
+        <div class="canvas-wrap">
+          <div class="canvas-stage" id="canvasStage">
+            <img id="designImg" alt="Template">
+          </div>
+        </div>
+        <aside class="props">
+          <h4>Field Properties</h4>
+          <p class="sub">Configure the selected field</p>
+          <div id="propsBody">
+            <div class="props-empty">
+              <div class="icon">✦</div>
+              <div>Draw a box on the certificate to add a field, then customize it here.</div>
+            </div>
+          </div>
+          <div class="field-list" id="fieldList" hidden>
+            <h5>Fields (<span id="fieldCount">0</span>)</h5>
+            <div id="fieldChips"></div>
+          </div>
+          <div class="design-help">
+            <b>Tip:</b> Name fields like <code>name</code>, <code>course</code>, <code>date</code>. They must match your CSV column headers exactly. Make boxes wide enough for the longest entry.
+          </div>
+        </aside>
+      </div>
+      <div class="nav-bar">
+        <button class="btn" id="back2">← Back</button>
+        <button class="btn btn-primary" id="next2" disabled>Continue to Data →</button>
+      </div>
+    </section>
+
+    <section id="step-3" class="step-panel card-pad" hidden>
+      <h2 class="panel-title">Upload Recipient Data</h2>
+      <p class="panel-sub">CSV, Excel (XLSX/XLS), TSV, JSON or TXT — all formats supported</p>
+      <div class="data-layout">
+        <div class="csv-info">
+          <p>Your CSV column headers must match the field names you defined. Example: <code>name,course,date</code></p>
+        </div>
+        <label class="dropzone" id="csvDrop">
+          <input type="file" id="csvInput" accept=".csv,.tsv,.txt,.xlsx,.xls,.ods,.json,text/csv,text/tab-separated-values,text/plain,application/json,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+          <div class="upload-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+              <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>
+            </svg>
+          </div>
+          <h3>Drop your data file here</h3>
+          <p>CSV · XLSX · XLS · TSV · JSON · TXT</p>
+        </label>
+        <div id="csvResult" hidden>
+          <h4 style="font-family:var(--display);font-size:16px;margin:24px 0 10px">Field Mapping</h4>
+          <div class="mapping-grid" id="mappingGrid"></div>
+          <div class="filename-config">
+            <label>Filename column (used to name each PDF)</label>
+            <select id="filenameSelect"></select>
+          </div>
+          <h4 style="font-family:var(--display);font-size:16px;margin:24px 0 10px">Data Preview <span id="rowCount" style="color:var(--ink-mute);font-weight:400;font-size:13px"></span></h4>
+          <div class="data-table-wrap">
+            <table class="data" id="dataTable"></table>
+          </div>
+        </div>
+      </div>
+      <div class="nav-bar">
+        <button class="btn" id="back3">← Back</button>
+        <button class="btn btn-primary" id="next3" disabled>Continue to Generate →</button>
+      </div>
+    </section>
+
+    <section id="step-4" class="step-panel card-pad" hidden>
+      <h2 class="panel-title">Generate Certificates</h2>
+      <p class="panel-sub">Review and create individual PDFs bundled in a single ZIP</p>
+      <div class="generate-layout">
+        <div class="summary-grid">
+          <div class="summary-card"><div class="num" id="sumFields">0</div><div class="lbl">Fields</div></div>
+          <div class="summary-card"><div class="num" id="sumRows">0</div><div class="lbl">Recipients</div></div>
+          <div class="summary-card"><div class="num" id="sumPdfs">0</div><div class="lbl">PDFs</div></div>
+        </div>
+        <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+        <div class="progress-text" id="progressText">Ready to generate</div>
+        <div style="margin-top:24px">
+          <button class="btn btn-gold" id="generateBtn" style="padding:14px 32px;font-size:15px">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+            </svg>
+            Generate &amp; Download ZIP
+          </button>
+        </div>
+      </div>
+      <div class="nav-bar">
+        <button class="btn" id="back4">← Back</button>
+        <button class="btn btn-ghost" id="startOver">Start Over</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="site">
+  Built with care<span class="heart">♥</span>by <a href="#">Aayush Singh</a> · CertForge runs 100% in your browser — your data never leaves your device.
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const state = {
+  step: 1, imageDataUrl: null,
+  imageNaturalWidth: 0, imageNaturalHeight: 0,
+  imageType: 'image/png',
+  fields: [], selectedFieldId: null,
+  csvData: null, csvHeaders: [], filenameColumn: null,
+};
+let fieldCounter = 0;
+const FONT_FAMILIES = [
+  { name: 'Helvetica', value: 'helvetica' },
+  { name: 'Times', value: 'times' },
+  { name: 'Courier', value: 'courier' },
+];
+const LS_KEY = 'certforge.v1';
+
+function saveState() {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify({
+      imageDataUrl: state.imageDataUrl,
+      imageNaturalWidth: state.imageNaturalWidth,
+      imageNaturalHeight: state.imageNaturalHeight,
+      imageType: state.imageType,
+      fields: state.fields,
+      step: state.step,
+    }));
+  } catch (e) {}
+}
+function loadState() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (data.imageDataUrl) {
+      state.imageDataUrl = data.imageDataUrl;
+      state.imageNaturalWidth = data.imageNaturalWidth || 0;
+      state.imageNaturalHeight = data.imageNaturalHeight || 0;
+      state.imageType = data.imageType || 'image/png';
+      state.fields = data.fields || [];
+      fieldCounter = state.fields.reduce((m, f) => Math.max(m, parseInt((f.id||'').replace(/\D/g,''),10)||0), 0);
+      previewImg.src = state.imageDataUrl;
+      previewMeta.textContent = `${state.imageNaturalWidth} × ${state.imageNaturalHeight}px`;
+      previewWrap.hidden = false;
+      next1.disabled = false;
+    }
+  } catch (e) {}
+}
+
+const $ = id => document.getElementById(id);
+const dropzone = $('dropzone'), fileInput = $('fileInput');
+const previewWrap = $('previewWrap'), previewImg = $('previewImg'), previewMeta = $('previewMeta');
+const next1 = $('next1'), resetBtn = $('resetBtn');
+const canvasStage = $('canvasStage'), designImg = $('designImg');
+const propsBody = $('propsBody'), fieldList = $('fieldList'), fieldCount = $('fieldCount'), fieldChips = $('fieldChips');
+const back2 = $('back2'), next2 = $('next2');
+const csvDrop = $('csvDrop'), csvInput = $('csvInput');
+const csvResult = $('csvResult'), mappingGrid = $('mappingGrid');
+const filenameSelect = $('filenameSelect'), dataTable = $('dataTable'), rowCount = $('rowCount');
+const back3 = $('back3'), next3 = $('next3');
+const sumFields = $('sumFields'), sumRows = $('sumRows'), sumPdfs = $('sumPdfs');
+const progressBar = $('progressBar'), progressText = $('progressText');
+const generateBtn = $('generateBtn'), back4 = $('back4'), startOver = $('startOver');
+const toast = $('toast');
+
+function showToast(msg, type='') {
+  toast.textContent = msg;
+  toast.className = `toast show ${type}`;
+  setTimeout(() => toast.className = 'toast', 2800);
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function gotoStep(n) {
+  state.step = n;
+  for (let i=1; i<=4; i++) $(`step-${i}`).hidden = (i!==n);
+  document.querySelectorAll('.step-item').forEach(el => {
+    const sn = parseInt(el.dataset.step,10);
+    el.classList.toggle('active', sn === n);
+    el.classList.toggle('done', sn < n);
+    const c = el.querySelector('.circle');
+    if (sn < n) {
+      c.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l3.5 3.5L13 5"/></svg>';
+    } else if (sn === 1 && sn === n) {
+      c.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 11V3M8 3l-3 3M8 3l3 3M3 11v1a1 1 0 001 1h8a1 1 0 001-1v-1"/></svg>';
+    } else {
+      c.textContent = sn;
+    }
+  });
+  saveState();
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+
+function handleFile(file) {
+  if (!file) return;
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+    showToast('Please upload a PNG, JPG, or WEBP image', 'error');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = e => {
+    state.imageDataUrl = e.target.result;
+    state.imageType = file.type;
+    const img = new Image();
+    img.onload = () => {
+      state.imageNaturalWidth = img.naturalWidth;
+      state.imageNaturalHeight = img.naturalHeight;
+      previewImg.src = state.imageDataUrl;
+      previewMeta.textContent = `${img.naturalWidth} × ${img.naturalHeight}px · ${(file.size/1024).toFixed(1)}KB`;
+      previewWrap.hidden = false;
+      next1.disabled = false;
+      saveState();
+      showToast('Template loaded', 'success');
+    };
+    img.src = state.imageDataUrl;
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ======= BUG FIX 1: Single-click upload =======
+   The dropzone is a <label> wrapping the <input>, so clicking it ALREADY
+   opens the file dialog natively. We removed the extra JS click handler
+   that was opening it a second time and cancelling the first selection.
+   Now we only handle drag-and-drop in JS — clicks are pure native label behavior. */
+fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+['dragover','dragenter'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add('dragover'); }));
+['dragleave','drop'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('dragover'); }));
+dropzone.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+
+/* ============== Comprehensive reset — clears EVERY piece of state + UI ==============
+   Each section is wrapped in its own try/catch so a failure in one DOM operation
+   (e.g. iOS Safari throwing on file input clear) can't prevent the rest from running.
+   gotoStep(1) is called FIRST so the user always lands on Step 1 even if something
+   downstream errors out. */
+function resetAll() {
+  // 0. Get to step 1 IMMEDIATELY — even if all clearing fails, user lands here
+  try { gotoStep(1); } catch (e) { console.warn('gotoStep failed', e); }
+
+  // 1. Clear persisted state
+  try { localStorage.removeItem(LS_KEY); } catch (e) {}
+
+  // 2. Reset all in-memory state
+  try {
+    state.imageDataUrl = null;
+    state.imageNaturalWidth = 0;
+    state.imageNaturalHeight = 0;
+    state.imageType = 'image/png';
+    state.fields = [];
+    state.selectedFieldId = null;
+    state.csvData = null;
+    state.csvHeaders = [];
+    state.filenameColumn = null;
+    fieldCounter = 0;
+    drawing = null; dragging = null; resizing = null;
+  } catch (e) { console.warn('state reset failed', e); }
+
+  // 3. Remove any temp drawing box
+  try {
+    const tempBox = document.getElementById('tempDrawBox');
+    if (tempBox) tempBox.remove();
+  } catch (e) {}
+
+  // 4. STEP 1: clear preview
+  try {
+    if (previewImg) previewImg.removeAttribute('src');
+    if (previewMeta) previewMeta.textContent = '';
+    if (previewWrap) previewWrap.hidden = true;
+    if (next1) next1.disabled = true;
+  } catch (e) { console.warn('preview clear failed', e); }
+  // File input clear can throw on iOS Safari — wrap separately
+  try { if (fileInput) fileInput.value = ''; } catch (e) {}
+
+  // 5. STEP 2: canvas + properties + field list + mobile toolbar
+  try {
+    if (designImg) designImg.removeAttribute('src');
+    if (canvasStage) canvasStage.querySelectorAll('.field-box').forEach(el => el.remove());
+    if (next2) next2.disabled = true;
+    if (propsBody) propsBody.innerHTML = `
+      <div class="props-empty">
+        <div class="icon">✦</div>
+        <div>Draw a box on the certificate to add a field, then customize it here.</div>
+      </div>`;
+    if (fieldList) fieldList.hidden = true;
+    if (fieldChips) fieldChips.innerHTML = '';
+    if (fieldCount) fieldCount.textContent = '0';
+    const mt = document.getElementById('mobileToolbar');
+    if (mt) mt.innerHTML = '';
+  } catch (e) { console.warn('step 2 clear failed', e); }
+
+  // 6. STEP 3: clear CSV upload UI
+  try {
+    if (csvResult) csvResult.hidden = true;
+    if (mappingGrid) mappingGrid.innerHTML = '';
+    if (filenameSelect) { filenameSelect.innerHTML = ''; filenameSelect.onchange = null; }
+    if (dataTable) dataTable.innerHTML = '';
+    if (rowCount) rowCount.textContent = '';
+    if (next3) next3.disabled = true;
+  } catch (e) { console.warn('step 3 clear failed', e); }
+  try { if (csvInput) csvInput.value = ''; } catch (e) {}
+
+  // 7. STEP 4: clear summary tiles + progress
+  try {
+    if (sumFields) sumFields.textContent = '0';
+    if (sumRows) sumRows.textContent = '0';
+    if (sumPdfs) sumPdfs.textContent = '0';
+    if (progressBar) progressBar.style.width = '0%';
+    if (progressText) progressText.textContent = 'Ready to generate';
+  } catch (e) { console.warn('step 4 clear failed', e); }
+
+  // 8. Final toast
+  try { showToast('Reset complete', 'success'); } catch (e) {}
+}
+
+/* Hard fallback — used if resetAll() itself throws unexpectedly */
+function hardReset() {
+  try { localStorage.removeItem(LS_KEY); } catch (e) {}
+  location.reload();
+}
+
+resetBtn.addEventListener('click', () => {
+  if (!confirm('Clear template and all fields?')) return;
+  try { resetAll(); } catch (err) {
+    console.error('resetAll threw, falling back to reload:', err);
+    hardReset();
+  }
+});
+
+next1.addEventListener('click', () => {
+  const renderAll = () => { renderFields(); renderProps(); renderFieldList(); renderMobileToolbar(); };
+  designImg.onload = renderAll;
+  designImg.src = state.imageDataUrl;
+  if (designImg.complete && designImg.naturalWidth) setTimeout(renderAll, 0);
+  next2.disabled = state.fields.length === 0;
+  gotoStep(2);
+});
+
+let drawing = null, dragging = null, resizing = null;
+function getStageScale() {
+  if (!designImg.naturalWidth) return 1;
+  return designImg.clientWidth / designImg.naturalWidth;
+}
+function imgCoords(e) {
+  const rect = canvasStage.getBoundingClientRect();
+  const scale = getStageScale();
+  return { x: (e.clientX - rect.left) / scale, y: (e.clientY - rect.top) / scale };
+}
+
+/* ============== Pointer handlers (unified for mouse + touch) ============== */
+function pointerStart(target, clientX, clientY) {
+  if (target.classList && target.classList.contains('resize-handle')) {
+    const fid = target.parentElement.dataset.id;
+    const f = state.fields.find(x => x.id === fid);
+    if (!f) return;
+    resizing = { fieldId: fid, startX: clientX, startY: clientY, w: f.width, h: f.height };
+    selectField(fid);
+    return;
+  }
+  const fieldBoxEl = target.closest && target.closest('.field-box');
+  if (fieldBoxEl) {
+    const fid = fieldBoxEl.dataset.id;
+    selectField(fid);
+    const c = imgCoords({ clientX, clientY });
+    const f = state.fields.find(x => x.id === fid);
+    dragging = { fieldId: fid, offsetX: c.x - f.x, offsetY: c.y - f.y };
+    return;
+  }
+  const c = imgCoords({ clientX, clientY });
+  drawing = { startX: c.x, startY: c.y, currX: c.x, currY: c.y };
+  selectField(null);
+}
+
+function pointerMove(clientX, clientY) {
+  if (drawing) {
+    const c = imgCoords({ clientX, clientY });
+    drawing.currX = c.x; drawing.currY = c.y;
+    renderDrawingPreview();
+  } else if (dragging) {
+    const c = imgCoords({ clientX, clientY });
+    const f = state.fields.find(x => x.id === dragging.fieldId);
+    f.x = Math.max(0, Math.min(state.imageNaturalWidth - f.width, c.x - dragging.offsetX));
+    f.y = Math.max(0, Math.min(state.imageNaturalHeight - f.height, c.y - dragging.offsetY));
+    renderFields();
+  } else if (resizing) {
+    const scale = getStageScale();
+    const dx = (clientX - resizing.startX) / scale;
+    const dy = (clientY - resizing.startY) / scale;
+    const f = state.fields.find(x => x.id === resizing.fieldId);
+    f.width = Math.max(20, resizing.w + dx);
+    f.height = Math.max(14, resizing.h + dy);
+    renderFields();
+  }
+}
+
+function pointerEnd() {
+  if (drawing) {
+    const x = Math.min(drawing.startX, drawing.currX);
+    const y = Math.min(drawing.startY, drawing.currY);
+    const w = Math.abs(drawing.currX - drawing.startX);
+    const h = Math.abs(drawing.currY - drawing.startY);
+    if (w >= 20 && h >= 14) {
+      fieldCounter += 1;
+      const newField = {
+        id: 'f' + fieldCounter,
+        name: 'field_' + fieldCounter,
+        x, y, width: w, height: h,
+        fontFamily: 'helvetica',
+        fontSize: Math.max(14, Math.min(60, Math.round(h * 0.55))),
+        color: '#1d2945',
+        bold: false, italic: false, align: 'center',
+      };
+      state.fields.push(newField);
+      selectField(newField.id);
+      renderFieldList();
+      saveState();
+      showToast('Field added — give it a name', 'success');
+    } else {
+      renderFields();
+    }
+    drawing = null;
+    next2.disabled = state.fields.length === 0;
+  }
+  if (dragging || resizing) saveState();
+  dragging = null; resizing = null;
+}
+
+/* Mouse — desktop / laptop (unchanged behavior) */
+canvasStage.addEventListener('mousedown', e => {
+  pointerStart(e.target, e.clientX, e.clientY);
+  if (drawing || dragging || resizing) e.preventDefault();
+});
+window.addEventListener('mousemove', e => {
+  pointerMove(e.clientX, e.clientY);
+});
+window.addEventListener('mouseup', () => pointerEnd());
+
+/* Touch — phones / tablets. Active only when an interaction is in progress,
+   so the page can still scroll normally elsewhere. */
+canvasStage.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) return;
+  const t = e.touches[0];
+  const target = document.elementFromPoint(t.clientX, t.clientY) || e.target;
+  pointerStart(target, t.clientX, t.clientY);
+  if (drawing || dragging || resizing) e.preventDefault();
+}, { passive: false });
+
+window.addEventListener('touchmove', e => {
+  if (!(drawing || dragging || resizing)) return;
+  if (e.touches.length !== 1) return;
+  const t = e.touches[0];
+  pointerMove(t.clientX, t.clientY);
+  e.preventDefault();
+}, { passive: false });
+
+window.addEventListener('touchend', () => pointerEnd());
+window.addEventListener('touchcancel', () => { drawing = null; dragging = null; resizing = null; renderFields(); });
+
+function renderDrawingPreview() {
+  const existing = document.getElementById('tempDrawBox');
+  if (existing) existing.remove();
+  if (!drawing) return;
+  const scale = getStageScale();
+  const x = Math.min(drawing.startX, drawing.currX);
+  const y = Math.min(drawing.startY, drawing.currY);
+  const w = Math.abs(drawing.currX - drawing.startX);
+  const h = Math.abs(drawing.currY - drawing.startY);
+  const div = document.createElement('div');
+  div.id = 'tempDrawBox';
+  div.className = 'field-box selected';
+  div.style.left = (x*scale)+'px';
+  div.style.top = (y*scale)+'px';
+  div.style.width = (w*scale)+'px';
+  div.style.height = (h*scale)+'px';
+  canvasStage.appendChild(div);
+}
+
+function renderFields() {
+  canvasStage.querySelectorAll('.field-box').forEach(el => el.remove());
+  const scale = getStageScale();
+  state.fields.forEach(f => {
+    const div = document.createElement('div');
+    div.className = 'field-box' + (f.id === state.selectedFieldId ? ' selected' : '');
+    div.dataset.id = f.id;
+    div.style.left = (f.x*scale)+'px';
+    div.style.top = (f.y*scale)+'px';
+    div.style.width = (f.width*scale)+'px';
+    div.style.height = (f.height*scale)+'px';
+    div.innerHTML = `
+      <span class="label">${escapeHtml(f.name)}</span>
+      <span class="preview-text" style="
+        color:${f.color};
+        font-family:${f.fontFamily==='times'?'Times':f.fontFamily==='courier'?'Courier':'Helvetica'},sans-serif;
+        font-size:${f.fontSize*scale}px;
+        font-weight:${f.bold?'700':'400'};
+        font-style:${f.italic?'italic':'normal'};
+        justify-content:${f.align==='left'?'flex-start':f.align==='right'?'flex-end':'center'};
+        align-items:center;
+      ">${escapeHtml(f.name)}</span>
+      <span class="resize-handle"></span>
+    `;
+    canvasStage.appendChild(div);
+  });
+}
+
+function selectField(id) {
+  state.selectedFieldId = id;
+  renderFields(); renderProps(); renderFieldList(); renderMobileToolbar();
+}
+
+function renderProps() {
+  const f = state.fields.find(x => x.id === state.selectedFieldId);
+  if (!f) {
+    propsBody.innerHTML = `
+      <div class="props-empty">
+        <div class="icon">✦</div>
+        <div>Draw a box on the certificate to add a field, then customize it here.</div>
+      </div>`;
+    return;
+  }
+  propsBody.innerHTML = `
+    <div class="prop-row">
+      <label>Field name <span class="value-display">{{${escapeHtml(f.name)}}}</span></label>
+      <input type="text" id="pName" value="${escapeHtml(f.name)}" placeholder="e.g. name, course, date">
+    </div>
+    <div class="prop-row">
+      <label>Font family</label>
+      <select id="pFont">
+        ${FONT_FAMILIES.map(ff => `<option value="${ff.value}" ${f.fontFamily===ff.value?'selected':''}>${ff.name}</option>`).join('')}
+      </select>
+    </div>
+    <div class="prop-row">
+      <label>Font size <span class="value-display" id="pSizeDisplay">${f.fontSize}px</span></label>
+      <div class="size-control">
+        <input type="range" id="pSizeSlider" min="6" max="200" step="1" value="${f.fontSize}">
+        <input type="number" id="pSize" min="6" max="200" step="1" value="${f.fontSize}">
+      </div>
+    </div>
+    <div class="prop-row">
+      <label>Color</label>
+      <div class="color-row">
+        <input type="color" id="pColor" value="${f.color}">
+        <input type="text" id="pColorHex" value="${f.color.toUpperCase()}" maxlength="7">
+      </div>
+    </div>
+    <div class="prop-row">
+      <label>Style</label>
+      <div class="style-toggles">
+        <button id="pBold" class="${f.bold?'active':''}" style="font-weight:700">B</button>
+        <button id="pItalic" class="${f.italic?'active':''}" style="font-style:italic">I</button>
+        <button id="pNormal" class="${(!f.bold && !f.italic)?'active':''}">A</button>
+      </div>
+    </div>
+    <div class="prop-row">
+      <label>Alignment</label>
+      <div class="align-toggles">
+        <button data-align="left" class="${f.align==='left'?'active':''}" title="Left">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4h12M2 8h8M2 12h12"/></svg>
+        </button>
+        <button data-align="center" class="${f.align==='center'?'active':''}" title="Center">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4h12M4 8h8M2 12h12"/></svg>
+        </button>
+        <button data-align="right" class="${f.align==='right'?'active':''}" title="Right">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4h12M6 8h8M2 12h12"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="prop-row">
+      <label>Position &amp; Size</label>
+      <div class="pos-grid">
+        <span>X: ${Math.round(f.x)}</span>
+        <span>Y: ${Math.round(f.y)}</span>
+        <span>W: ${Math.round(f.width)}</span>
+        <span>H: ${Math.round(f.height)}</span>
+      </div>
+    </div>
+    <button class="btn" id="pDelete" style="width:100%;color:var(--danger);border-color:rgba(192,57,43,.25);margin-top:6px;justify-content:center">
+      Delete this field
+    </button>
+  `;
+  $('pName').addEventListener('input', e => { f.name = e.target.value.trim() || f.name; renderFields(); renderFieldList(); saveState(); });
+  $('pFont').addEventListener('change', e => { f.fontFamily = e.target.value; renderFields(); saveState(); });
+
+  const sizeSlider = $('pSizeSlider'), sizeInput = $('pSize'), sizeDisplay = $('pSizeDisplay');
+  function updateSize(val) {
+    val = Math.max(6, Math.min(200, parseInt(val,10) || f.fontSize));
+    f.fontSize = val;
+    sizeSlider.value = val;
+    sizeInput.value = val;
+    sizeDisplay.textContent = val + 'px';
+    renderFields();
+    saveState();
+  }
+  sizeSlider.addEventListener('input', e => updateSize(e.target.value));
+  sizeInput.addEventListener('input', e => updateSize(e.target.value));
+
+  const colorPicker = $('pColor'), colorHex = $('pColorHex');
+  colorPicker.addEventListener('input', e => {
+    f.color = e.target.value;
+    colorHex.value = f.color.toUpperCase();
+    renderFields(); saveState();
+  });
+  colorHex.addEventListener('input', e => {
+    if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) {
+      f.color = e.target.value;
+      colorPicker.value = e.target.value;
+      renderFields(); saveState();
+    }
+  });
+  $('pBold').addEventListener('click', () => { f.bold = !f.bold; renderProps(); renderFields(); saveState(); });
+  $('pItalic').addEventListener('click', () => { f.italic = !f.italic; renderProps(); renderFields(); saveState(); });
+  $('pNormal').addEventListener('click', () => { f.bold = false; f.italic = false; renderProps(); renderFields(); saveState(); });
+  document.querySelectorAll('.align-toggles button').forEach(btn => {
+    btn.addEventListener('click', () => { f.align = btn.dataset.align; renderProps(); renderFields(); saveState(); });
+  });
+  $('pDelete').addEventListener('click', () => {
+    if (!confirm(`Delete field "${f.name}"?`)) return;
+    state.fields = state.fields.filter(x => x.id !== f.id);
+    state.selectedFieldId = null;
+    renderFields(); renderProps(); renderFieldList();
+    next2.disabled = state.fields.length === 0;
+    saveState();
+    showToast('Field deleted');
+  });
+}
+
+function renderFieldList() {
+  fieldCount.textContent = state.fields.length;
+  fieldList.hidden = state.fields.length === 0;
+  fieldChips.innerHTML = state.fields.map(f => `
+    <div class="field-chip ${f.id===state.selectedFieldId?'selected':''}" data-id="${f.id}">
+      <span class="name">{{${escapeHtml(f.name)}}}</span>
+      <span class="delete" data-del="${f.id}">×</span>
+    </div>
+  `).join('');
+  fieldChips.querySelectorAll('.field-chip').forEach(chip => {
+    chip.addEventListener('click', e => {
+      if (e.target.dataset.del) {
+        const id = e.target.dataset.del;
+        const f = state.fields.find(x=>x.id===id);
+        if (!confirm(`Delete field "${f.name}"?`)) return;
+        state.fields = state.fields.filter(x=>x.id!==id);
+        if (state.selectedFieldId === id) state.selectedFieldId = null;
+        renderFields(); renderProps(); renderFieldList(); renderMobileToolbar();
+        next2.disabled = state.fields.length === 0;
+        saveState();
+      } else {
+        selectField(chip.dataset.id);
+      }
+    });
+  });
+}
+
+/* ============== Mobile-only horizontal toolbar renderer ==============
+   This builds the SAME controls as the desktop properties panel, but laid
+   out horizontally so they fit on a phone. It only renders into the toolbar
+   element — the desktop .props panel is unaffected and continues to work. */
+function renderMobileToolbar() {
+  const toolbar = document.getElementById('mobileToolbar');
+  if (!toolbar) return;
+  const f = state.fields.find(x => x.id === state.selectedFieldId);
+
+  // Section 1 — Field chips (always visible)
+  let html = `
+    <div class="mt-section">
+      <div class="mt-label">Fields (${state.fields.length})</div>
+      <div class="mt-chips" id="mtChips">
+        ${state.fields.length === 0
+          ? '<span class="mt-hint">Drag on certificate to draw a box</span>'
+          : state.fields.map(field => `
+            <span class="mt-chip ${field.id === state.selectedFieldId ? 'selected' : ''}" data-mt-fid="${field.id}">
+              ${escapeHtml(field.name)}
+            </span>
+          `).join('')
+        }
+      </div>
+    </div>
+  `;
+
+  // Section 2 — Properties (only when a field is selected)
+  if (f) {
+    html += `
+      <div class="mt-divider"></div>
+      <div class="mt-section">
+        <div class="mt-label">Name</div>
+        <input type="text" class="mt-input" id="mtName" value="${escapeHtml(f.name)}" placeholder="name">
+      </div>
+      <div class="mt-section">
+        <div class="mt-label">Font</div>
+        <select class="mt-select" id="mtFont">
+          ${FONT_FAMILIES.map(ff => `<option value="${ff.value}" ${f.fontFamily === ff.value ? 'selected' : ''}>${ff.name}</option>`).join('')}
+        </select>
+      </div>
+      <div class="mt-section">
+        <div class="mt-label">Size <span class="value-display" id="mtSizeDisplay">${f.fontSize}px</span></div>
+        <div class="mt-size-control">
+          <input type="range" id="mtSizeSlider" min="6" max="200" step="1" value="${f.fontSize}">
+          <input type="number" id="mtSize" min="6" max="200" step="1" value="${f.fontSize}">
+        </div>
+      </div>
+      <div class="mt-section">
+        <div class="mt-label">Color</div>
+        <div class="mt-color-row">
+          <input type="color" id="mtColor" value="${f.color}">
+        </div>
+      </div>
+      <div class="mt-section">
+        <div class="mt-label">Style</div>
+        <div class="mt-toggles">
+          <button type="button" class="mt-toggle ${f.bold?'active':''}" id="mtBold" style="font-weight:700">B</button>
+          <button type="button" class="mt-toggle ${f.italic?'active':''}" id="mtItalic" style="font-style:italic">I</button>
+        </div>
+      </div>
+      <div class="mt-section">
+        <div class="mt-label">Align</div>
+        <div class="mt-toggles">
+          <button type="button" class="mt-toggle ${f.align==='left'?'active':''}" data-mt-align="left" aria-label="Left">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4h12M2 8h8M2 12h12"/></svg>
+          </button>
+          <button type="button" class="mt-toggle ${f.align==='center'?'active':''}" data-mt-align="center" aria-label="Center">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4h12M4 8h8M2 12h12"/></svg>
+          </button>
+          <button type="button" class="mt-toggle ${f.align==='right'?'active':''}" data-mt-align="right" aria-label="Right">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4h12M6 8h8M2 12h12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="mt-section">
+        <div class="mt-label">&nbsp;</div>
+        <button type="button" class="mt-delete-btn" id="mtDelete">Delete</button>
+      </div>
+    `;
+  }
+
+  toolbar.innerHTML = html;
+
+  // Wire up handlers
+  toolbar.querySelectorAll('[data-mt-fid]').forEach(chip => {
+    chip.addEventListener('click', () => selectField(chip.dataset.mtFid));
+  });
+
+  if (!f) return;
+
+  // Helper to also keep the desktop props panel in sync (when present)
+  const dProp = id => document.getElementById(id);
+
+  const mtName = document.getElementById('mtName');
+  mtName.addEventListener('input', e => {
+    f.name = e.target.value.trim() || f.name;
+    renderFields(); renderFieldList(); saveState();
+    // Update chip text in-place without rebuilding toolbar (preserves input focus)
+    const chip = toolbar.querySelector(`[data-mt-fid="${f.id}"]`);
+    if (chip) chip.textContent = f.name;
+    // Sync the desktop input too (it's hidden on mobile but exists in DOM)
+    if (dProp('pName') && dProp('pName').value !== f.name) dProp('pName').value = f.name;
+  });
+
+  document.getElementById('mtFont').addEventListener('change', e => {
+    f.fontFamily = e.target.value;
+    renderFields(); saveState();
+    if (dProp('pFont')) dProp('pFont').value = f.fontFamily;
+  });
+
+  const mtSlider = document.getElementById('mtSizeSlider');
+  const mtNum = document.getElementById('mtSize');
+  const mtDisplay = document.getElementById('mtSizeDisplay');
+  function mtUpdSize(val) {
+    val = Math.max(6, Math.min(200, parseInt(val,10) || f.fontSize));
+    f.fontSize = val;
+    mtSlider.value = val; mtNum.value = val;
+    mtDisplay.textContent = val + 'px';
+    renderFields();
+    // Sync desktop panel controls if visible/present
+    if (dProp('pSizeSlider')) dProp('pSizeSlider').value = val;
+    if (dProp('pSize')) dProp('pSize').value = val;
+    if (dProp('pSizeDisplay')) dProp('pSizeDisplay').textContent = val + 'px';
+    saveState();
+  }
+  mtSlider.addEventListener('input', e => mtUpdSize(e.target.value));
+  mtNum.addEventListener('input', e => mtUpdSize(e.target.value));
+
+  document.getElementById('mtColor').addEventListener('input', e => {
+    f.color = e.target.value;
+    renderFields(); saveState();
+    if (dProp('pColor')) dProp('pColor').value = f.color;
+    if (dProp('pColorHex')) dProp('pColorHex').value = f.color.toUpperCase();
+  });
+
+  document.getElementById('mtBold').addEventListener('click', () => {
+    f.bold = !f.bold; renderMobileToolbar(); renderProps(); renderFields(); saveState();
+  });
+  document.getElementById('mtItalic').addEventListener('click', () => {
+    f.italic = !f.italic; renderMobileToolbar(); renderProps(); renderFields(); saveState();
+  });
+  toolbar.querySelectorAll('[data-mt-align]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      f.align = btn.dataset.mtAlign;
+      renderMobileToolbar(); renderProps(); renderFields(); saveState();
+    });
+  });
+  document.getElementById('mtDelete').addEventListener('click', () => {
+    if (!confirm(`Delete field "${f.name}"?`)) return;
+    state.fields = state.fields.filter(x => x.id !== f.id);
+    state.selectedFieldId = null;
+    renderFields(); renderProps(); renderFieldList(); renderMobileToolbar();
+    next2.disabled = state.fields.length === 0;
+    saveState();
+    showToast('Field deleted');
+  });
+}
+
+window.addEventListener('resize', () => { if (state.step === 2) renderFields(); });
+back2.addEventListener('click', () => gotoStep(1));
+next2.addEventListener('click', () => {
+  const names = state.fields.map(f => f.name.trim());
+  if (names.some(n => !n)) { showToast('Every field needs a name', 'error'); return; }
+  if (new Set(names).size !== names.length) { showToast('Field names must be unique', 'error'); return; }
+  gotoStep(3);
+  if (state.csvData) renderCsv();
+});
+
+/* CSV upload — same single-click fix */
+csvInput.addEventListener('change', e => handleCsv(e.target.files[0]));
+['dragover','dragenter'].forEach(ev => csvDrop.addEventListener(ev, e => { e.preventDefault(); csvDrop.classList.add('dragover'); }));
+['dragleave','drop'].forEach(ev => csvDrop.addEventListener(ev, e => { e.preventDefault(); csvDrop.classList.remove('dragover'); }));
+csvDrop.addEventListener('drop', e => handleCsv(e.dataTransfer.files[0]));
+
+function handleCsv(file) {
+  if (!file) return;
+  const name = file.name.toLowerCase();
+  const ext = name.includes('.') ? name.split('.').pop() : '';
+
+  // Excel and OpenDocument: parse with SheetJS
+  if (['xlsx','xls','ods','xlsm','xlsb'].includes(ext)) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false });
+        if (!rows.length) { showToast('Spreadsheet has no data rows', 'error'); return; }
+        state.csvData = rows;
+        state.csvHeaders = Object.keys(rows[0]);
+        renderCsv();
+        showToast(`Loaded ${rows.length} recipients from ${ext.toUpperCase()}`, 'success');
+      } catch (err) {
+        showToast('Could not read spreadsheet: ' + err.message, 'error');
+      }
+    };
+    reader.onerror = () => showToast('Failed to read file', 'error');
+    reader.readAsArrayBuffer(file);
+    return;
+  }
+
+  // JSON: expect array of objects
+  if (ext === 'json' || file.type === 'application/json') {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const parsed = JSON.parse(e.target.result);
+        const rows = Array.isArray(parsed) ? parsed : (parsed.data || parsed.rows || parsed.recipients || []);
+        if (!Array.isArray(rows) || !rows.length) { showToast('JSON must be an array of objects with data', 'error'); return; }
+        // Normalize: collect all unique keys across rows
+        const headerSet = new Set();
+        rows.forEach(r => { if (r && typeof r === 'object') Object.keys(r).forEach(k => headerSet.add(k)); });
+        state.csvData = rows.map(r => {
+          const o = {};
+          headerSet.forEach(h => { o[h] = r[h] != null ? String(r[h]) : ''; });
+          return o;
+        });
+        state.csvHeaders = [...headerSet];
+        renderCsv();
+        showToast(`Loaded ${rows.length} recipients from JSON`, 'success');
+      } catch (err) {
+        showToast('Invalid JSON: ' + err.message, 'error');
+      }
+    };
+    reader.readAsText(file);
+    return;
+  }
+
+  // CSV / TSV / TXT — auto-detect delimiter via PapaParse
+  Papa.parse(file, {
+    header: true,
+    skipEmptyLines: true,
+    delimitersToGuess: [',','\t',';','|'],
+    complete: results => {
+      if (results.errors.length) {
+        // Filter for fatal errors only — PapaParse warns about minor things on TXT files
+        const fatal = results.errors.filter(e => e.type === 'Delimiter' || e.type === 'FieldMismatch' && e.row === undefined);
+        if (fatal.length) { showToast('Parse error: ' + results.errors[0].message, 'error'); return; }
+      }
+      if (!results.data.length) { showToast('File has no data rows', 'error'); return; }
+      state.csvData = results.data;
+      state.csvHeaders = results.meta.fields || [];
+      renderCsv();
+      const fmt = (ext || 'CSV').toUpperCase();
+      showToast(`Loaded ${state.csvData.length} recipients from ${fmt}`, 'success');
+    }
+  });
+}
+
+function renderCsv() {
+  if (!state.csvData) return;
+  csvResult.hidden = false;
+  mappingGrid.innerHTML = state.fields.map(f => {
+    const match = state.csvHeaders.includes(f.name);
+    return `
+      <div class="mapping-row">
+        <span class="field-name">{{${escapeHtml(f.name)}}}</span>
+        <span class="status ${match?'match':'miss'}">${match?'✓ matched':'✗ missing'}</span>
+      </div>`;
+  }).join('');
+  filenameSelect.innerHTML = state.csvHeaders.map(h => `<option value="${escapeHtml(h)}">${escapeHtml(h)}</option>`).join('');
+  const preferred = state.csvHeaders.find(h => h.toLowerCase() === 'name')
+    || state.fields.map(f=>f.name).find(n => state.csvHeaders.includes(n))
+    || state.csvHeaders[0];
+  filenameSelect.value = preferred;
+  state.filenameColumn = preferred;
+  filenameSelect.onchange = e => state.filenameColumn = e.target.value;
+
+  const previewRows = state.csvData.slice(0, 8);
+  dataTable.innerHTML = `
+    <thead><tr>${state.csvHeaders.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
+    <tbody>${previewRows.map(r => `<tr>${state.csvHeaders.map(h => `<td>${escapeHtml(r[h]||'')}</td>`).join('')}</tr>`).join('')}</tbody>
+  `;
+  rowCount.textContent = `(showing ${previewRows.length} of ${state.csvData.length})`;
+
+  const allMatched = state.fields.every(f => state.csvHeaders.includes(f.name));
+  next3.disabled = !allMatched;
+  if (!allMatched) showToast('Some field names don\'t match CSV headers', 'error');
+}
+
+back3.addEventListener('click', () => gotoStep(2));
+next3.addEventListener('click', () => {
+  sumFields.textContent = state.fields.length;
+  sumRows.textContent = state.csvData.length;
+  sumPdfs.textContent = state.csvData.length;
+  gotoStep(4);
+});
+
+back4.addEventListener('click', () => gotoStep(3));
+startOver.addEventListener('click', () => {
+  if (!confirm('Start over with a new template?')) return;
+  try { resetAll(); } catch (err) {
+    console.error('resetAll threw, falling back to reload:', err);
+    hardReset();
+  }
+});
+
+generateBtn.addEventListener('click', async () => {
+  generateBtn.disabled = true;
+  const origHtml = generateBtn.innerHTML;
+  generateBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="animation:spin 1s linear infinite"><path d="M21 12a9 9 0 11-6.219-8.56"/></svg> Generating...';
+  try {
+    const zip = new JSZip();
+    const { jsPDF } = window.jspdf;
+    const total = state.csvData.length;
+    const usedNames = new Map();
+    for (let i = 0; i < total; i++) {
+      const row = state.csvData[i];
+      const orientation = state.imageNaturalWidth >= state.imageNaturalHeight ? 'l' : 'p';
+      const pdf = new jsPDF({
+        orientation, unit: 'px',
+        format: [state.imageNaturalWidth, state.imageNaturalHeight],
+        hotfixes: ['px_scaling']
+      });
+      const imgFmt = state.imageType === 'image/png' ? 'PNG' : state.imageType === 'image/webp' ? 'WEBP' : 'JPEG';
+      pdf.addImage(state.imageDataUrl, imgFmt, 0, 0, state.imageNaturalWidth, state.imageNaturalHeight);
+
+      for (const f of state.fields) {
+        const text = String(row[f.name] || '').trim();
+        if (!text) continue;
+
+        // Set font weight
+        let weight = 'normal';
+        if (f.bold && f.italic) weight = 'bolditalic';
+        else if (f.bold) weight = 'bold';
+        else if (f.italic) weight = 'italic';
+        try { pdf.setFont(f.fontFamily, weight); } catch (e) { pdf.setFont(f.fontFamily, 'normal'); }
+
+        /* ======= EXACT FONT SIZE — no auto-shrink, no truncation =======
+           Whatever size the user sets in Properties is rendered EXACTLY in
+           the PDF. Field 1 at 41px and Field 2 at 41px will both render at
+           exactly 41. The user has full control via the size slider. */
+        pdf.setFontSize(f.fontSize);
+
+        // Color
+        const rgb = hexToRgb(f.color);
+        pdf.setTextColor(rgb.r, rgb.g, rgb.b);
+
+        // Vertical centering using the exact font size the user set
+        const baselineY = f.y + (f.height + f.fontSize * 0.72) / 2;
+
+        let textX, opts = { baseline: 'alphabetic' };
+        if (f.align === 'left') { textX = f.x + 2; opts.align = 'left'; }
+        else if (f.align === 'right') { textX = f.x + f.width - 2; opts.align = 'right'; }
+        else { textX = f.x + f.width/2; opts.align = 'center'; }
+
+        // Render full text at the exact size — never resized, never truncated
+        pdf.text(text, textX, baselineY, opts);
+      }
+
+      const rawName = String(row[state.filenameColumn] || `certificate_${i+1}`).trim() || `certificate_${i+1}`;
+      let safe = rawName.replace(/[<>:"/\\|?*\x00-\x1f]/g,'').replace(/\s+/g,'_').slice(0,80);
+      const count = (usedNames.get(safe) || 0) + 1;
+      usedNames.set(safe, count);
+      const finalName = count > 1 ? `${safe}_${count}.pdf` : `${safe}.pdf`;
+      zip.file(finalName, pdf.output('arraybuffer'));
+      const pct = ((i+1)/total)*100;
+      progressBar.style.width = pct + '%';
+      progressText.textContent = `Generating ${i+1} of ${total} — ${finalName}`;
+      if (i % 5 === 0) await new Promise(r => setTimeout(r, 0));
+    }
+    progressText.textContent = 'Bundling into ZIP...';
+    const blob = await zip.generateAsync({ type: 'blob' }, meta => {
+      progressText.textContent = `Compressing... ${Math.round(meta.percent)}%`;
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `certificates_${new Date().toISOString().slice(0,10)}.zip`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    progressText.textContent = `✓ Generated ${total} certificates`;
+    showToast(`Successfully generated ${total} PDFs!`, 'success');
+  } catch (err) {
+    console.error(err);
+    showToast('Error: ' + err.message, 'error');
+    progressText.textContent = 'Generation failed';
+  } finally {
+    generateBtn.disabled = false;
+    generateBtn.innerHTML = origHtml;
+  }
+});
+
+function hexToRgb(hex) {
+  const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  return m ? { r: parseInt(m[1],16), g: parseInt(m[2],16), b: parseInt(m[3],16) } : { r:0,g:0,b:0 };
+}
+
+const styleTag = document.createElement('style');
+styleTag.textContent = '@keyframes spin{to{transform:rotate(360deg)}}';
+document.head.appendChild(styleTag);
+
+/* ============== PWA: Logo, Manifest, Install, Service Worker ============== */
+
+/**
+ * Draws the CertForge logo onto a canvas of the given size.
+ * Logo: navy rounded square + cream/gold "C" in serif italic + small gold seal
+ */
+function drawCertForgeLogo(canvas, size, options = {}) {
+  const ctx = canvas.getContext('2d');
+  canvas.width = size;
+  canvas.height = size;
+  ctx.clearRect(0, 0, size, size);
+  const maskable = !!options.maskable;
+  // Maskable icons need ~80% safe zone — pad inward
+  const pad = maskable ? size * 0.10 : 0;
+  const inner = size - pad * 2;
+
+  // For maskable, fill entire canvas with solid navy first (safe outer area)
+  if (maskable) {
+    ctx.fillStyle = '#1d2945';
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  // Rounded square mark
+  const r = inner * 0.22;
+  const x = pad, y = pad, w = inner, h = inner;
+  ctx.fillStyle = '#1d2945';
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.fill();
+
+  // Soft gold corner highlight (top-right diagonal)
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.clip();
+  const grad = ctx.createLinearGradient(x + w * 0.4, y, x + w, y + h * 0.6);
+  grad.addColorStop(0, 'rgba(244,227,182,0)');
+  grad.addColorStop(1, 'rgba(244,227,182,0.18)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+
+  // The "C" — large, italic, serif, in cream gold
+  ctx.fillStyle = '#f4e3b6';
+  const fontSize = inner * 0.66;
+  ctx.font = `italic 800 ${fontSize}px "Fraunces", Georgia, "Times New Roman", serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('C', x + w / 2, y + h * 0.54);
+
+  // Small gold seal/dot in lower-right (suggests certificate)
+  const sealR = inner * 0.085;
+  const sealX = x + w * 0.78;
+  const sealY = y + h * 0.78;
+  ctx.fillStyle = '#c89b3c';
+  ctx.beginPath();
+  ctx.arc(sealX, sealY, sealR, 0, Math.PI * 2);
+  ctx.fill();
+  // Inner highlight
+  ctx.fillStyle = '#f4e3b6';
+  ctx.beginPath();
+  ctx.arc(sealX - sealR * 0.25, sealY - sealR * 0.25, sealR * 0.30, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function generateIconDataUrl(size, options) {
+  const canvas = document.createElement('canvas');
+  drawCertForgeLogo(canvas, size, options);
+  return canvas.toDataURL('image/png');
+}
+
+/* SVG version of the logo for the favicon (crisp at any size) */
+const logoSvgString = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="g" x1="40%" y1="0%" x2="100%" y2="60%">
+      <stop offset="0%" stop-color="#f4e3b6" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#f4e3b6" stop-opacity="0.18"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="100" height="100" rx="22" ry="22" fill="#1d2945"/>
+  <rect x="0" y="0" width="100" height="100" rx="22" ry="22" fill="url(#g)"/>
+  <text x="50" y="68" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-weight="800" font-size="66" fill="#f4e3b6">C</text>
+  <circle cx="78" cy="78" r="8.5" fill="#c89b3c"/>
+  <circle cx="76" cy="76" r="2.5" fill="#f4e3b6"/>
+</svg>`;
+const logoSvgDataUrl = 'data:image/svg+xml;utf8,' + encodeURIComponent(logoSvgString);
+
+/* Generate icon set and inject into <link> tags + manifest */
+function setupAppIcons() {
+  const icon192 = generateIconDataUrl(192);
+  const icon512 = generateIconDataUrl(512);
+  const icon512Maskable = generateIconDataUrl(512, { maskable: true });
+  const appleIcon = generateIconDataUrl(180);
+
+  // Favicon — SVG for sharpness at any size
+  document.getElementById('favIcon').href = logoSvgDataUrl;
+
+  // Apple touch icon — PNG required
+  const appleEl = document.getElementById('appleIcon');
+  appleEl.href = appleIcon;
+  appleEl.setAttribute('sizes', '180x180');
+
+  // Manifest with embedded PNG icons
+  const manifest = {
+    name: "CertForge — Bulk Certificate Generator",
+    short_name: "CertForge",
+    description: "Bulk certificate generator that runs entirely in your browser. Crafted by Aayush Singh.",
+    start_url: ".",
+    scope: ".",
+    display: "standalone",
+    orientation: "any",
+    background_color: "#fbf8f3",
+    theme_color: "#1d2945",
+    categories: ["productivity", "utilities", "business"],
+    icons: [
+      { src: icon192, sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: icon512, sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: icon512Maskable, sizes: "512x512", type: "image/png", purpose: "maskable" }
+    ]
+  };
+  const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+  document.getElementById('appManifest').href = URL.createObjectURL(manifestBlob);
+}
+
+/* ============== Install prompt handling ============== */
+let deferredInstallPrompt = null;
+const installPill = document.getElementById('installPill');
+const iosHint = document.getElementById('iosHint');
+const iosHintClose = document.getElementById('iosHintClose');
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  // Chrome/Edge/Android Chrome — defer the browser's prompt and show our own
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  installPill.classList.add('show');
+});
+
+installPill.addEventListener('click', async () => {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    try {
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === 'accepted') {
+        showToast('CertForge installed!', 'success');
+      }
+    } catch (err) { /* ignore */ }
+    deferredInstallPrompt = null;
+    installPill.classList.remove('show');
+  } else if (isIOSStandaloneCapable()) {
+    iosHint.classList.add('show');
+  } else {
+    showToast('Use your browser menu → "Install app" or "Add to Home Screen"', '');
+  }
+});
+
+iosHintClose.addEventListener('click', () => iosHint.classList.remove('show'));
+
+window.addEventListener('appinstalled', () => {
+  installPill.classList.remove('show');
+  iosHint.classList.remove('show');
+  showToast('CertForge installed — find it on your home screen', 'success');
+});
+
+function isIOSStandaloneCapable() {
+  const ua = navigator.userAgent;
+  const isIOS = /iPad|iPhone|iPod/.test(ua) && !window.MSStream;
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  return isIOS && !isStandalone;
+}
+
+/* On iOS Safari there's no beforeinstallprompt — show a button so users know they can install */
+function setupIOSInstallButton() {
+  if (isIOSStandaloneCapable()) {
+    installPill.classList.add('show');
+  }
+}
+
+/* ============== Service Worker (best-effort, for offline + PWA installability on Chrome) ============== */
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  // SW only works on http(s) origins, not file:// — silently skip if local
+  if (!/^https?:$/.test(location.protocol)) return;
+
+  const swCode = `
+    const CACHE = 'certforge-v1';
+    self.addEventListener('install', e => {
+      self.skipWaiting();
+      e.waitUntil(caches.open(CACHE).then(c => c.add('./').catch(() => {})));
+    });
+    self.addEventListener('activate', e => {
+      e.waitUntil(self.clients.claim());
+    });
+    self.addEventListener('fetch', e => {
+      const req = e.request;
+      if (req.method !== 'GET') return;
+      e.respondWith(
+        fetch(req).then(res => {
+          // Cache successful same-origin responses
+          if (res && res.ok && new URL(req.url).origin === location.origin) {
+            const copy = res.clone();
+            caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
+          }
+          return res;
+        }).catch(() => caches.match(req).then(c => c || caches.match('./')))
+      );
+    });
+  `;
+
+  try {
+    const swBlob = new Blob([swCode], { type: 'application/javascript' });
+    const swUrl = URL.createObjectURL(swBlob);
+    navigator.serviceWorker.register(swUrl, { scope: './' }).catch(() => {
+      // Some browsers (recent Chrome) block blob: SW registration.
+      // That's OK — Add to Home Screen still works on iOS, and the app works fine online.
+    });
+  } catch (e) { /* ignore */ }
+}
+
+/* ============== Init ============== */
+setupAppIcons();
+registerServiceWorker();
+setupIOSInstallButton();
+loadState();
+gotoStep(1);
+</script>
+</body>
+</html>
